@@ -102,6 +102,9 @@ _mat_mul_arguments(inds, args, (kr,jr)::Tuple{BlockSlice,BlockSlice}) = _mat_mul
 
 arguments(::ApplyBlockBandedLayout{F}, A) where F = arguments(ApplyLayout{F}(), A)
 arguments(::ApplyBandedBlockBandedLayout{F}, A) where F = arguments(ApplyLayout{F}(), A)
+# disambiguate from arguments(::MemoryLayout, ::BlockedArray) in LazyArraysBlockArraysExt
+arguments(LAY::ApplyBlockBandedLayout, A::BlockedArray) = arguments(LAY, A.blocks)
+arguments(LAY::ApplyBandedBlockBandedLayout, A::BlockedArray) = arguments(LAY, A.blocks)
 
 sublayout(::ApplyBlockBandedLayout{F}, A) where F = sublayout(ApplyLayout{F}(), A)
 sublayout(::ApplyBandedBlockBandedLayout{F}, A) where F = sublayout(ApplyLayout{F}(), A)
