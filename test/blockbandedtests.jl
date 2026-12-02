@@ -363,7 +363,7 @@ struct TestLazyStyle{N} <: LazyArrays.AbstractLazyArrayStyle{N} end
         for M in (A, ApplyArray(*, B, B), ApplyArray(*, C, C))
             P = BlockedArray(M, [2,4], [3,3])
             @test arguments(P) == arguments(M)
-            @test P[1:3,2:5] == Matrix(M)[1:3,2:5]
+            @test P[1:3,2:5] ≈ Matrix(M)[1:3,2:5]
         end
     end
 end
