@@ -355,6 +355,17 @@ struct TestLazyStyle{N} <: LazyArrays.AbstractLazyArrayStyle{N} end
         # different infinite blocks cannot be combined
         @test_throws ArgumentError LazyArraysBlockArraysExt._mul_innerblockaxis(BlockedOneTo(OneToInf()), BlockedOneTo(2:ℵ₀))
     end
+
+    @testset "arguments of BlockedArray wrapping a lazy banded or block-banded product" begin
+        A = ApplyArray(*, brand(6,6,1,1), brand(6,6,1,1))
+        B = BlockBandedMatrix(randn(6,6), [3,3], [3,3], (1,1))
+        C = BandedBlockBandedMatrix(randn(6,6), [3,3], [3,3], (1,1), (1,1))
+        for M in (A, ApplyArray(*, B, B), ApplyArray(*, C, C))
+            P = BlockedArray(M, [2,4], [3,3])
+            @test arguments(P) == arguments(M)
+            @test P[1:3,2:5] ≈ Matrix(M)[1:3,2:5]
+        end
+    end
 end
 
 end # module

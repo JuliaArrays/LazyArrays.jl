@@ -182,6 +182,8 @@ Base.@propagate_inbounds getindex(A::AbstractCachedMatrix, K::BlockIndex{1}, J::
 ###
 
 arguments(LAY::MemoryLayout, A::BlockedArray) = arguments(LAY, A.blocks)
+# disambiguate from arguments(::ApplyBandedLayout, A) in LazyArraysBandedMatricesExt
+arguments(LAY::ApplyBandedLayout, A::BlockedArray) = arguments(LAY, A.blocks)
 
 ###
 # work around bug in dat
