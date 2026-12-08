@@ -3,6 +3,7 @@ using LazyArrays, ArrayLayouts, BlockArrays, FillArrays, Test
 using LazyArrays: LazyArrayStyle, PaddedLayout, PaddedColumns, PaddedRows, paddeddata, ApplyLayout, CachedArray, arguments
 using ..InfiniteArrays: OneToInf
 using BlockArrays: blockcolsupport, blockrowsupport, blockvec
+using LinearAlgebra: Diagonal
 const BlockVec{T, M<:AbstractMatrix{T}} = ApplyVector{T, typeof(blockvec), <:Tuple{M}}
 
 struct TestLazyStyle{N} <: LazyArrays.AbstractLazyArrayStyle{N} end
@@ -32,6 +33,21 @@ LazyArrays.arguments(lay::ApplyLayout{typeof(hcat)}, B::BlockedConcat) = argumen
 
         b = BlockedVector(randn(5), [2,3])
         @test Base.BroadcastStyle(TestLazyStyle{1}(), Base.BroadcastStyle(typeof(b))) == LazyArrayStyle{1}()
+
+        @testset "different dimensions" begin
+            B = BlockedMatrix(randn(5,5), [2,3], [2,3])
+            @test Base.BroadcastStyle(TestLazyStyle{2}(), Base.BroadcastStyle(typeof(b))) == LazyArrayStyle{2}()
+            @test Base.BroadcastStyle(TestLazyStyle{1}(), Base.BroadcastStyle(typeof(B))) == LazyArrayStyle{2}()
+
+            # previously the styles conflicted, so these were materialized, which never finishes for infinite arrays
+            A = BroadcastMatrix(exp, randn(5,5))
+            @test Base.Broadcast.combine_styles(b, A) == Base.Broadcast.combine_styles(A, b) == LazyArrayStyle{2}()
+            @test b .* A isa BroadcastMatrix
+            @test b .* A == Vector(b) .* Matrix(A)
+            # LinearAlgebra implements this as broadcast(*, b, A, permutedims(b))
+            @test Diagonal(b) * A * Diagonal(b) isa BroadcastMatrix
+            @test Diagonal(b) * A * Diagonal(b) ≈ Diagonal(Vector(b)) * Matrix(A) * Diagonal(Vector(b))
+        end
     end
 
     @testset "LazyBlockArray Triangle Recurrences" begin

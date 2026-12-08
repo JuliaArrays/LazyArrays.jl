@@ -15,7 +15,9 @@ import BlockArrays: AbstractBlockStyle, AbstractBlockedUnitRange, blockcolsuppor
 
 BlockArrays._broadcaststyle(S::AbstractLazyArrayStyle{1}) = S
 
-BroadcastStyle(::AbstractLazyArrayStyle{N}, ::AbstractBlockStyle{N}) where N = LazyArrayStyle{N}()
+# the dimensions may differ, e.g. when broadcasting a BlockedVector with a lazy matrix. Otherwise the styles
+# conflict and the broadcast is materialized, which never finishes for infinite arrays.
+BroadcastStyle(::AbstractLazyArrayStyle{M}, ::AbstractBlockStyle{N}) where {M,N} = LazyArrayStyle(Val(max(M,N)))
 
 BroadcastStyle(::Type{<:SubArray{<:Any,N,<:ApplyArray,I}}) where {N,I<:Tuple{BlockSlice{<:Any,<:Any,<:AbstractBlockedUnitRange},Vararg{Any}}} = LazyArrayStyle{N}()
 BroadcastStyle(::Type{<:SubArray{<:Any,N,<:ApplyArray,I}}) where {N,I<:Tuple{BlockSlice{<:Any,<:Any,<:AbstractBlockedUnitRange},BlockSlice{<:Any,<:Any,<:AbstractBlockedUnitRange},Vararg{Any}}} = LazyArrayStyle{N}()
