@@ -41,6 +41,28 @@ Base.copy(M::MyLazyArray) = MyLazyArray(copy(M.data))
 LazyArrays.MemoryLayout(::Type{<:MyLazyArray}) = LazyLayout()
 LinearAlgebra.factorize(A::MyLazyArray) = factorize(A.data)
 
+# A lazy vector that is not a LayoutArray, so `*` is not overloaded for it, and whose views
+# are not materialised. This mimics views of infinite lazy vectors (eg. rows of quasi-matrices).
+struct UnmaterializedLazyVector{T} <: AbstractVector{T}
+    data::Vector{T}
+end
+
+Base.size(v::UnmaterializedLazyVector) = size(v.data)
+Base.getindex(v::UnmaterializedLazyVector, k::Int) = v.data[k]
+LazyArrays.MemoryLayout(::Type{<:UnmaterializedLazyVector}) = LazyLayout()
+ArrayLayouts.sub_materialize(::LazyLayout, V::SubArray{<:Any,1,<:UnmaterializedLazyVector}, _) = V
+
+# A lazy LayoutMatrix whose views of its adjoint/transpose are not materialised.
+# This mimics views of transposes of infinite banded matrices.
+struct UnmaterializedLazyMatrix{T} <: LayoutMatrix{T}
+    data::Matrix{T}
+end
+
+Base.size(A::UnmaterializedLazyMatrix) = size(A.data)
+Base.getindex(A::UnmaterializedLazyMatrix, k::Int, j::Int) = A.data[k,j]
+LazyArrays.MemoryLayout(::Type{<:UnmaterializedLazyMatrix}) = LazyLayout()
+ArrayLayouts.sub_materialize(::LazyLayout, V::SubArray{<:Any,2,<:LinearAlgebra.AdjOrTrans{<:Any,<:UnmaterializedLazyMatrix}}, _) = V
+
 @testset "lazymul/ldiv tests" begin
     @testset "*" begin
         A = randn(5,5)
@@ -380,6 +402,19 @@ LinearAlgebra.factorize(A::MyLazyArray) = factorize(A.data)
     @testset "DualLayout{ApplyLayout{typeof(*)}} translayout" begin
         @test ApplyArray(*, (1:2)', [1 2; 3 4]) * [1 2; 3 4] ≈ [37,54]'
         @test ApplyArray(*, (1:2)', [1 2; 3 4]) * [1 2; 3 4] isa Adjoint
+    end
+
+    @testset "sub_materialize of Mul with lazy arguments uses layouts" begin
+        A = UnmaterializedLazyMatrix(randn(5,5))
+        B = randn(5,5)
+        x = UnmaterializedLazyVector(randn(5))
+        # view(transpose(A), …) * view(x, …) must go through `mul` (ArrayLayouts ≥ v1.16.2):
+        # LinearAlgebra's generic `*` would hang if the arguments were infinite
+        for Ã in (transpose(A), A')
+            @test ApplyArray(*, Ã, x)[2:4] isa ApplyArray
+            @test ApplyArray(*, Ã, x)[2:4] ≈ (Matrix(Ã)*x.data)[2:4]
+            @test ApplyArray(*, Ã, B, x)[2:4] ≈ (Matrix(Ã)*B*x.data)[2:4]
+        end
     end
 end
 
