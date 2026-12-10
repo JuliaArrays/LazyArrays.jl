@@ -265,18 +265,7 @@ _vec_mul_arguments(V) = _vec_mul_arguments(indextype(parent(V)), arguments(paren
 arguments(::ApplyLayout{typeof(*)}, V::SubArray{<:Any,2}) = _mat_mul_arguments(V)
 arguments(::ApplyLayout{typeof(*)}, V::SubArray{<:Any,1}) = _vec_mul_arguments(V)
 
-# If any argument is lazy we multiply via `mul`, which dispatches on the memory layout.
-# `*` is not overloaded for many lazy array types (e.g. views of transposes or of quasi-arrays)
-# and so would fall back to LinearAlgebra's generic implementation,
-# which never terminates for infinite arrays.
-@inline _any_islazy() = Val(false)
-@inline _any_islazy(a, b...) = _or(islazy(a), _any_islazy(b...))
-@inline _sub_mul(args...) = _sub_mul(_any_islazy(args...), args...)
-@inline _sub_mul(::Val{false}, args...) = *(args...)
-@inline _sub_mul(::Val{true}, a, b) = mul(a, b)
-@inline _sub_mul(::Val{true}, a, b, c...) = mul(a, _sub_mul(b, c...))
-
-@inline sub_materialize(lay::ApplyLayout{typeof(*)}, V) = converteltype(eltype(V), _sub_mul(map(sub_materialize, arguments(lay, V))...))
+@inline sub_materialize(lay::ApplyLayout{typeof(*)}, V) = converteltype(eltype(V), *(map(sub_materialize, arguments(lay, V))...))
 
 
 ##

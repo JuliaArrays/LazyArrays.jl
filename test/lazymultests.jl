@@ -52,6 +52,17 @@ Base.getindex(v::UnmaterializedLazyVector, k::Int) = v.data[k]
 LazyArrays.MemoryLayout(::Type{<:UnmaterializedLazyVector}) = LazyLayout()
 ArrayLayouts.sub_materialize(::LazyLayout, V::SubArray{<:Any,1,<:UnmaterializedLazyVector}, _) = V
 
+# A lazy LayoutMatrix whose views of its adjoint/transpose are not materialised.
+# This mimics views of transposes of infinite banded matrices.
+struct UnmaterializedLazyMatrix{T} <: LayoutMatrix{T}
+    data::Matrix{T}
+end
+
+Base.size(A::UnmaterializedLazyMatrix) = size(A.data)
+Base.getindex(A::UnmaterializedLazyMatrix, k::Int, j::Int) = A.data[k,j]
+LazyArrays.MemoryLayout(::Type{<:UnmaterializedLazyMatrix}) = LazyLayout()
+ArrayLayouts.sub_materialize(::LazyLayout, V::SubArray{<:Any,2,<:LinearAlgebra.AdjOrTrans{<:Any,<:UnmaterializedLazyMatrix}}, _) = V
+
 @testset "lazymul/ldiv tests" begin
     @testset "*" begin
         A = randn(5,5)
@@ -394,16 +405,16 @@ ArrayLayouts.sub_materialize(::LazyLayout, V::SubArray{<:Any,1,<:UnmaterializedL
     end
 
     @testset "sub_materialize of Mul with lazy arguments uses layouts" begin
-        A = randn(5,5)
+        A = UnmaterializedLazyMatrix(randn(5,5))
         B = randn(5,5)
         x = UnmaterializedLazyVector(randn(5))
-        # `*` would fall back to LinearAlgebra's generic implementation
-        # which would hang if the arguments were infinite
-        @test ApplyArray(*, A, x)[2:4] isa ApplyArray
-        @test ApplyArray(*, A, x)[2:4] ≈ (A*x.data)[2:4]
-        @test ApplyArray(*, transpose(A), x)[2:4] isa ApplyArray
-        @test ApplyArray(*, transpose(A), x)[2:4] ≈ (transpose(A)*x.data)[2:4]
-        @test ApplyArray(*, A, B, x)[2:4] ≈ (A*B*x.data)[2:4]
+        # view(transpose(A), …) * view(x, …) must go through `mul` (ArrayLayouts ≥ v1.16.2):
+        # LinearAlgebra's generic `*` would hang if the arguments were infinite
+        for Ã in (transpose(A), A')
+            @test ApplyArray(*, Ã, x)[2:4] isa ApplyArray
+            @test ApplyArray(*, Ã, x)[2:4] ≈ (Matrix(Ã)*x.data)[2:4]
+            @test ApplyArray(*, Ã, B, x)[2:4] ≈ (Matrix(Ã)*B*x.data)[2:4]
+        end
     end
 end
 
