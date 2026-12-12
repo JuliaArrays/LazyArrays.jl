@@ -38,6 +38,7 @@ axes(M::Applied{<:Any,typeof(*)}, p::Int) = axes(M)[p]
 
 _mul_ndims(::Type{Tuple{A}}) where A = ndims(A)
 _mul_ndims(::Type{Tuple{A,B}}) where {A,B} = ndims(B)
+_mul_ndims(::Type{Tuple{A,B}}) where {A<:AbstractArray,B<:Number} = ndims(A)
 ndims(::Type{<:Applied{<:Any,typeof(*),Args}}) where Args = _mul_ndims(Args)
 
 
@@ -56,6 +57,8 @@ for op in (:*, :+, :-)
 end
 
 
+@inline applied_ndims(::typeof(*), A::AbstractArray, ::Number) = ndims(A)
+
 @inline mulaxes1(::Tuple{}) = ()
 @inline mulaxes1(::Tuple{}, B, C...) = mulaxes1(B, C...)
 @inline mulaxes1(A::Tuple, C...) = first(A)
@@ -70,6 +73,8 @@ end
 @inline mulaxes(ax...) = _combine_axes(mulaxes1(ax...), mulaxes2(reverse(ax)...))
 
 @inline applied_axes(::typeof(*), args...) = mulaxes(map(axes, args)...)
+@inline applied_axes(::typeof(*), ::Number, A::AbstractArray) = axes(A)
+@inline applied_axes(::typeof(*), A::AbstractArray, ::Number) = axes(A)
 
 ###
 # show
@@ -175,7 +180,11 @@ _mul_rowsupport(j, A::AbstractArray, B...) = _mul_rowsupport(rowsupport(A,j), B.
 rowsupport(B::Applied{<:Any,typeof(*)}, j) = _mul_rowsupport(j, B.args...)
 rowsupport(B::MulArray, j) = _mul_rowsupport(j, B.args...)
 
-function _mul_getindex(args::Tuple, k...)
+_mul_getindex((a,B)::Tuple{Number,AbstractArray}, k...) = a * B[k...]
+_mul_getindex((A,b)::Tuple{AbstractArray,Number}, k...) = A[k...] * b
+_mul_getindex(args::Tuple, k...) = _matmul_getindex(args, k...)
+
+function _matmul_getindex(args::Tuple, k...)
     A,Bs = first(args), tail(args)
     B = _mul(Bs...)
     Mul(A, B)[k...]
@@ -212,14 +221,14 @@ _transposefirst_andmul(a, b...) = first(*(permutedims(a), b...))
 _transposefirst_andmul(a::AbstractArray{<:Number}, b...) = *(transpose(a), b...)
 
 
-_mul_getindex((A,)::Tuple{Any}, k::Int, j::Int) = A[k,j]
-function _mul_getindex(args::Tuple, k::Int, j::Int)
+_matmul_getindex((A,)::Tuple{Any}, k::Int, j::Int) = A[k,j]
+function _matmul_getindex(args::Tuple, k::Int, j::Int)
     kjr = intersect.(_mul_args_rows(k, args...), _mul_args_cols(j, reverse(args)...))
     any(isempty, kjr) && return zero(mapreduce(eltype, promote_type, args))
     _transposefirst_andmul(map(getindex, args, (k, kjr...), (kjr..., j))...)
 end
 
-_mul_getindex(args::Tuple{Number,Vararg{Any}}, k::Int, j::Int) = first(args) * _mul_getindex(tail(args), k, j)
+_matmul_getindex(args::Tuple{Number,Vararg{Any}}, k::Int, j::Int) = first(args) * _mul_getindex(tail(args), k, j)
 
 sublayout(::ApplyLayout{typeof(*)}, _...) = ApplyLayout{typeof(*)}()
 # matrix-indexing loses the multiplication structure as we don't support tensor multiplication
