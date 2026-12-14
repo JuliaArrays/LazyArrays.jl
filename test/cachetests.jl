@@ -631,6 +631,17 @@ struct TestLazyStyle{N} <: LazyArrays.AbstractLazyArrayStyle{N} end
         LazyArrays.resizedata!(x, 4, 1)
         @test parent(x).datasize == (1, 4)
     end
+
+    @testset "resizedata! for row/column views" begin
+        C = cache(Fill(2.0, 10, 10))
+        v = view(C, [3,1,5], 4)
+        @test LazyArrays.resizedata!(v, 2) === v
+        @test C.datasize == (3, 4)
+        w = view(C, 2, [7,1,3])
+        @test LazyArrays.resizedata!(w, 1) === w
+        @test C.datasize == (3, 7)
+        @test v == w == fill(2.0, 3)
+    end
 end
 
 end # module

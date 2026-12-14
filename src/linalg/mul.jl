@@ -265,8 +265,15 @@ _transposeifnumber(a::AbstractArray{<:Number}) = transpose(a)
 _transposeifnumber(a::AbstractQ{<:Number}) = transpose(a)
 _transposeifnumber(a) = permutedims(a)
 
-_vec_mul_arguments(::Type{Tuple{IND1,IND2}}, args, (kr,jr)::Tuple{IND1,AbstractVector{IND2}}) where {IND1,IND2} =
-    _vec_mul_arguments(Tuple{IND2,IND1}, reverse(map(_transposeifnumber, args)), (jr,kr))
+_rowvec_mul_view(a, kr, jr) = view(_transposeifnumber(a), jr, kr)
+
+# (A*B*C)[k,jr] == transpose(C)[jr,:] * transpose(B) * A[k,:]. The first argument is sliced
+# directly, rather than as transpose(A)[:,k], so that it can use its own (possibly lazy) row-indexing,
+# e.g., a row of an infinite quasi-matrix.
+function _vec_mul_arguments(::Type{Tuple{IND1,IND2}}, args, (k,jr)::Tuple{IND1,AbstractVector{IND2}}) where {IND1,IND2}
+    kjr = map(intersect, _mul_args_rows(k, args...), _mul_args_cols(jr, reverse(args)...))
+    reverse((view(first(args), k, first(kjr)), map(_rowvec_mul_view, tail(args), kjr, (tail(kjr)..., jr))...))
+end
 
 _mat_mul_arguments(V) = _mat_mul_arguments(indextype(parent(V)), arguments(parent(V)), parentindices(V))
 _vec_mul_arguments(V) = _vec_mul_arguments(indextype(parent(V)), arguments(parent(V)), parentindices(V))

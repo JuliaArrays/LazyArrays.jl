@@ -1108,6 +1108,25 @@ end
         V = view(A, 1:2, 2)
         @test arguments(V) == ([1 2; 3 4], [1,2])
         @test ApplyArray(V) == Array(V) == A[1:2,2] == Array(A)[1:2,2]
+
+        # the first argument is sliced directly so that it can use its own row-indexing
+        B = [1 2; 3 4]
+        v = last(arguments(view(ApplyArray(*, B, Vcat(Fill(1,1,3),Fill(2,1,3))), 2, 1:2)))
+        @test parent(v) === B
+        @test parentindices(v) == (2, 1:2)
+
+        A, B, C = brand(5,5,0,1), brand(5,5,1,1), randn(5,4)
+        M = ApplyArray(*, A, B, C)
+        for k = 1:5
+            @test M[k,:] ≈ (A*B*C)[k,:]
+            @test M[k,2:3] ≈ (A*B*C)[k,2:3]
+        end
+
+        # an AbstractQ after the first argument is transposed
+        A, Q = randn(5,5), qr(randn(5,5)).Q
+        M = ApplyArray(*, A, Q, A)
+        @test M[3,:] ≈ (A*Q*A)[3,:]
+        @test M[3,2:4] ≈ (A*Q*A)[3,2:4]
     end
 
     @testset "argument type inference" begin
