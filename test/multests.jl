@@ -1121,6 +1121,12 @@ end
             @test M[k,:] ≈ (A*B*C)[k,:]
             @test M[k,2:3] ≈ (A*B*C)[k,2:3]
         end
+
+        # an AbstractQ after the first argument is transposed
+        A, Q = randn(5,5), qr(randn(5,5)).Q
+        M = ApplyArray(*, A, Q, A)
+        @test M[3,:] ≈ (A*Q*A)[3,:]
+        @test M[3,2:4] ≈ (A*Q*A)[3,2:4]
     end
 
     @testset "argument type inference" begin
