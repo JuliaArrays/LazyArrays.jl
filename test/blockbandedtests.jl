@@ -366,6 +366,19 @@ struct TestLazyStyle{N} <: LazyArrays.AbstractLazyArrayStyle{N} end
             @test P[1:3,2:5] ≈ Matrix(M)[1:3,2:5]
         end
     end
+
+    @testset "sums times lazy block-banded" begin
+        A = BandedBlockBandedMatrix{Float64}(undef, 1:4, 1:4, (1,0), (1,0)); A.data .= randn.();
+        B = BandedBlockBandedMatrix{Float64}(undef, 1:4, 1:4, (1,1), (1,1)); B.data .= randn.();
+        M = ApplyMatrix(*, A, B)
+        @test MemoryLayout(M) isa ApplyBandedBlockBandedLayout{typeof(*)}
+        for op in (+, -)
+            S = BroadcastArray(op, randn(10,10), randn(10,10))
+            @test MemoryLayout(S) isa BroadcastLayout{typeof(op)}
+            @test S * M ≈ Matrix(S) * Matrix(M)
+            @test M * S ≈ Matrix(M) * Matrix(S)
+        end
+    end
 end
 
 end # module
