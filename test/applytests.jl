@@ -135,6 +135,21 @@ using LinearAlgebra
         end
     end
 
+    @testset "scalar factors" begin
+        for A in (Int[], [1,2,4], [1 3 5; 2 4 6], [1+im,2-im]', reshape(1:8,2,2,2))
+            constructors = A isa AbstractVector ? (ApplyArray, ApplyVector) : (ApplyArray,)
+            for constructor in constructors, args in ((2.5,A), (A,2.5))
+                M = constructor(*, args...)
+                expected = *(args...)
+                @test ndims(M) == ndims(expected) == ndims(typeof(LazyArrays.applied(*, args...)))
+                @test axes(M) == axes(expected)
+                @test Array(M) == expected
+                @test all(k -> M[k] == expected[k], 1:length(expected))
+                @test all(I -> M[I] == expected[I], CartesianIndices(expected))
+            end
+        end
+    end
+
     @testset "scalar * Matrix" begin
         A = randn(5,5)
         M = ApplyArray(*,1.0,A)

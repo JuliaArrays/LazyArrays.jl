@@ -349,6 +349,14 @@ copy(L::Ldiv{<:LazyBlockBandedLayouts, <:LazyBlockBandedLayouts}) = lazymaterial
 copy(M::Mul{ApplyLayout{typeof(\)}, <:LazyBlockBandedLayouts}) = lazymaterialize(*, M.A, M.B)
 copy(M::Mul{BroadcastLayout{typeof(*)}, <:LazyBlockBandedLayouts}) = lazymaterialize(*, M.A, M.B)
 
+# distribute over sums, as for other lazy layouts (otherwise ambiguous with copy(::Mul{BroadcastLayout{typeof(+)}}))
+for op in (:+, :-)
+    @eval begin
+        copy(M::Mul{BroadcastLayout{typeof($op)}, <:LazyBlockBandedLayouts}) = copy(Mul{BroadcastLayout{typeof($op)},UnknownLayout}(M.A, M.B))
+        copy(M::Mul{<:LazyBlockBandedLayouts, BroadcastLayout{typeof($op)}}) = copy(Mul{UnknownLayout,BroadcastLayout{typeof($op)}}(M.A, M.B))
+    end
+end
+
 ## padded copy
 mulreduce(M::Mul{<:LazyBlockBandedLayouts, <:Union{AbstractPaddedLayout,AbstractStridedLayout}}) = MulAdd(M)
 mulreduce(M::Mul{<:ApplyBlockBandedLayouts{F}, D}) where {F,D<:Union{AbstractPaddedLayout,AbstractStridedLayout}} = Mul{ApplyLayout{F},D}(M.A, M.B)
