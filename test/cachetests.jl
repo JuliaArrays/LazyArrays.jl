@@ -150,6 +150,24 @@ struct TestLazyStyle{N} <: LazyArrays.AbstractLazyArrayStyle{N} end
             view(A, :, 2)[3] = 4
             @test A[3,2] == 4
         end
+
+        @testset "indexed views of cached arrays" begin
+            v = Accumulate(*, Vcat(1, BroadcastVector(+, 1:11, cache(1:11))))
+            @test v[2] == 2
+            @test v[1:4] == [1, 2, 8, 48]
+
+            for inds in (2:2:8, 8:-2:2, [8, 2, 8, 1], 1:0)
+                c = cache(1:8)
+                c[2] = 20
+                a = view(c, inds)
+                expected = [1, 20, 3, 4, 5, 6, 7, 8][inds]
+                rhs = 10 .+ (1:length(inds))
+                dest = similar(expected)
+                @test copyto!(dest, a .- rhs) == expected .- rhs
+                @test copyto!(dest, rhs .- a) == rhs .- expected
+                @test copyto!(dest, a .+ a) == expected .+ expected
+            end
+        end
     end
 
     @testset "padded CachedVector getindex" begin
