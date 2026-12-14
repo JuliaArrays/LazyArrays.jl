@@ -406,6 +406,9 @@ function _bc_resizecacheddata!(::AbstractCachedLayout, a)
     resizedata!(a, size(a)...)
     view(cacheddata(a), axes(a)...)
 end
+# Keep indexed views in their original order when materializing a broadcast.
+_bc_resizecacheddata!(::GenericCachedLayout, a::SubArray{<:Any,N,<:CachedArray}) where N =
+    Broadcasted{DefaultArrayStyle{N}}(identity, (a,))
 _bc_resizecacheddata!(::DualLayout{ML}, a) where {ML<:AbstractCachedLayout} =  _bc_resizecacheddata!(ML(), a)
 _bc_resizecacheddata!(_, a) = a
 _bc_resizecacheddata!(a) = _bc_resizecacheddata!(MemoryLayout(a), a)
@@ -576,10 +579,8 @@ end
 # SubArray
 ###
 
-sublayout(::CachedLayout{MLAY,ALAY}, ::Type{I}) where {MLAY,ALAY,I} =
-    cachedlayout(sublayout(MLAY(),I), sublayout(ALAY,I))
-
-sublayout(::GenericCachedLayout, ::Type{I}) where I = GenericCachedLayout()
+# A view shares its parent's cache and has no backing array of its own.
+sublayout(::Union{CachedLayout,GenericCachedLayout}, ::Type{I}) where I = GenericCachedLayout()
 
 function resizedata!(V::SubArray, n::Integer...)
     resizedata!(parent(V), getindex.(parentindices(V), max.(1,n))...)
