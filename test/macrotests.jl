@@ -1,6 +1,8 @@
 module MacroTests
 
 using Test, LazyArrays, MacroTools
+using LazyArrays: colsupport, rowsupport
+using LinearAlgebra: Diagonal
 using Base.Broadcast: Broadcasted
 
 A = randn(6, 6)
@@ -95,6 +97,34 @@ end
     bc = @~ exp.(A * x .+ 1)
     @test bc.args isa Tuple{Broadcasted}
     @test bc.args[1].args isa Tuple{Applied, Int}
+end
+
+@testset "signed scalar factors" begin
+    x = 2
+    v = [1, 2]
+    A = reshape(1:6, 2, 3)
+    for (product, expected) in ((@~(-x * v), -x * v),
+                                (@~(v * -x), v * -x),
+                                (@~(+x * A), x * A),
+                                (@~(A * -x), A * -x))
+        @test materialize(product) == expected
+        @test axes(product) == axes(expected)
+        lazy = LazyArray(product)
+        @test size(lazy) == size(expected)
+        @test lazy[last(CartesianIndices(expected))] == last(expected)
+    end
+    for M in (A, Diagonal(1:3))
+        for (product, expected) in ((@~(-x * M), -x * M), (@~(M * -x), M * -x))
+            lazy = LazyArray(product)
+            for support in (rowsupport, colsupport)
+                @test support(product, 2) == support(lazy, 2) == support(expected, 2)
+            end
+        end
+    end
+    product = @~ -x * v
+    @test first(product.args) isa Applied
+    v[1] = 5
+    @test materialize(product) == [-10, -4]
 end
 
 @testset "@~ and `@views`" begin

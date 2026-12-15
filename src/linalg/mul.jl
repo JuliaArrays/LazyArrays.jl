@@ -25,7 +25,14 @@ end
 
 
 
-@inline _drop_scalars(a::Number, b...) = _drop_scalars(b...)
+# The macro keeps a unary sign as an Applied expression. A signed number is
+# still a scalar factor and its sign only needs to be evaluated when read.
+const AppliedScalarSign = Applied{DefaultApplyStyle,<:Union{typeof(+),typeof(-)},<:Tuple{Number}}
+const MulScalarFactor = Union{Number,AppliedScalarSign}
+_scalar_factor_value(a::Number) = a
+_scalar_factor_value(a::AppliedScalarSign) = materialize(a)
+
+@inline _drop_scalars(a::MulScalarFactor, b...) = _drop_scalars(b...)
 @inline _drop_scalars(a, b...) = (a, _drop_scalars(b...)...)
 @inline _drop_scalars() = ()
 @inline _check_mul_axes() = nothing
@@ -38,7 +45,7 @@ axes(M::Applied{<:Any,typeof(*)}, p::Int) = axes(M)[p]
 
 _mul_ndims(::Type{Tuple{A}}) where A = ndims(A)
 _mul_ndims(::Type{Tuple{A,B}}) where {A,B} = ndims(B)
-_mul_ndims(::Type{Tuple{A,B}}) where {A<:AbstractArray,B<:Number} = ndims(A)
+_mul_ndims(::Type{Tuple{A,B}}) where {A<:AbstractArray,B<:MulScalarFactor} = ndims(A)
 ndims(::Type{<:Applied{<:Any,typeof(*),Args}}) where Args = _mul_ndims(Args)
 
 
@@ -57,7 +64,7 @@ for op in (:*, :+, :-)
 end
 
 
-@inline applied_ndims(::typeof(*), A::AbstractArray, ::Number) = ndims(A)
+@inline applied_ndims(::typeof(*), A::AbstractArray, ::MulScalarFactor) = ndims(A)
 
 @inline mulaxes1(::Tuple{}) = ()
 @inline mulaxes1(::Tuple{}, B, C...) = mulaxes1(B, C...)
@@ -73,8 +80,8 @@ end
 @inline mulaxes(ax...) = _combine_axes(mulaxes1(ax...), mulaxes2(reverse(ax)...))
 
 @inline applied_axes(::typeof(*), args...) = mulaxes(map(axes, args)...)
-@inline applied_axes(::typeof(*), ::Number, A::AbstractArray) = axes(A)
-@inline applied_axes(::typeof(*), A::AbstractArray, ::Number) = axes(A)
+@inline applied_axes(::typeof(*), ::MulScalarFactor, A::AbstractArray) = axes(A)
+@inline applied_axes(::typeof(*), A::AbstractArray, ::MulScalarFactor) = axes(A)
 
 ###
 # show
@@ -126,8 +133,8 @@ ApplyStyle(::typeof(*), a::Type{<:Union{AbstractArray,AbstractQ}}, b::Type{<:Uni
 # needed for disambiguation
 ApplyStyle(::typeof(*), a::Type{<:AbstractArray}, b::Type{<:AbstractArray}...) = _mul_ApplyStyle(a, b...)
 ApplyStyle(::typeof(*), ::Type{<:AbstractArray}) = DefaultArrayApplyStyle()
-ApplyStyle(::typeof(*), ::Type{<:Number}, ::Type{<:AbstractArray}) = DefaultArrayApplyStyle()
-ApplyStyle(::typeof(*), ::Type{<:AbstractArray}, ::Type{<:Number}) = DefaultArrayApplyStyle()
+ApplyStyle(::typeof(*), ::Type{<:MulScalarFactor}, ::Type{<:AbstractArray}) = DefaultArrayApplyStyle()
+ApplyStyle(::typeof(*), ::Type{<:AbstractArray}, ::Type{<:MulScalarFactor}) = DefaultArrayApplyStyle()
 ApplyStyle(::typeof(*), ::Type{<:AbstractArray}, ::Type{<:AbstractArray}) = MulStyle()
 ApplyStyle(::typeof(*), ::Type{<:AbstractQ}) = DefaultArrayApplyStyle()
 ApplyStyle(::typeof(*), ::Type{<:Number}, ::Type{<:AbstractQ}) = DefaultArrayApplyStyle()
@@ -165,13 +172,15 @@ _mul(A) = A
 _mul(A,B,C...) = lazymaterialize(*,A,B,C...)
 
 _mul_colsupport(j) = j
-_mul_colsupport(j, Z::Number, Y...) = _mul_colsupport(j, Y...) # scalar mul doesn't do anything
+_mul_colsupport(j, Z::MulScalarFactor, Y...) = _mul_colsupport(j, Y...) # scalar mul doesn't do anything
 _mul_colsupport(j, Z::AbstractArray, Y...) = _mul_colsupport(colsupport(Z,j), Y...)
 _mul_colsupport(j, Z::AbstractQ, Y...) = _mul_colsupport(colsupport(Z,j), Y...)
 
 colsupport(B::Applied{<:Any,typeof(*)}, j) = _mul_colsupport(j, reverse(B.args)...)
 colsupport(B::MulArray, j) = _mul_colsupport(j, reverse(B.args)...)
 
+_mul_rowsupport(j, ::AppliedScalarSign) = j
+_mul_rowsupport(j, ::AppliedScalarSign, A, B...) = _mul_rowsupport(j, A, B...)
 _mul_rowsupport(j, A) = rowsupport(A,j)
 _mul_rowsupport(j, A::AbstractArray) = rowsupport(A,j)
 _mul_rowsupport(j, A, B...) = axes(A,2) # default is return all
@@ -180,8 +189,8 @@ _mul_rowsupport(j, A::AbstractArray, B...) = _mul_rowsupport(rowsupport(A,j), B.
 rowsupport(B::Applied{<:Any,typeof(*)}, j) = _mul_rowsupport(j, B.args...)
 rowsupport(B::MulArray, j) = _mul_rowsupport(j, B.args...)
 
-_mul_getindex((a,B)::Tuple{Number,AbstractArray}, k...) = a * B[k...]
-_mul_getindex((A,b)::Tuple{AbstractArray,Number}, k...) = A[k...] * b
+_mul_getindex((a,B)::Tuple{MulScalarFactor,AbstractArray}, k...) = _scalar_factor_value(a) * B[k...]
+_mul_getindex((A,b)::Tuple{AbstractArray,MulScalarFactor}, k...) = A[k...] * _scalar_factor_value(b)
 _mul_getindex(args::Tuple, k...) = _matmul_getindex(args, k...)
 
 function _matmul_getindex(args::Tuple, k...)
