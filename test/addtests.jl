@@ -377,7 +377,7 @@ import LazyArrays: Add, AddArray, MulAdd, materialize!, MemoryLayout, ApplyLayou
                 @test ArrayLayouts.mul(S, Zeros(5)) ≡ Zeros(5)
                 @test ArrayLayouts.mul(Zeros(5)', S) == zeros(1,5)
                 @test Zeros(5)'*s == 0
-                @test simplifiable(*, S, Zeros(5,5)) == simplifiable(*, Zeros(5)', S) == Val(true)
+                @test simplifiable(*, S, Zeros(5,5)) == simplifiable(*, Zeros(5)', S) == simplifiable(*, Zeros(5)', s) == Val(true)
 
                 K = ApplyArray(kron, randn(2,2), randn(3,3))
                 S6 = BroadcastArray(op, randn(6,6), randn(6,6))
@@ -385,6 +385,7 @@ import LazyArrays: Add, AddArray, MulAdd, materialize!, MemoryLayout, ApplyLayou
 
                 x = Vcat(randn(2), Zeros(3))
                 @test x'*s ≈ dot(Vector(x), Vector(s))
+                @test simplifiable(*, x', s) == Val(true)
             end
         end
     end
