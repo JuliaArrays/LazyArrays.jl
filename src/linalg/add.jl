@@ -125,3 +125,40 @@ copy(M::Mul{BroadcastLayout{typeof(+)},BroadcastLayout{typeof(-)}}) = copy(Mul{B
 copy(M::Mul{BroadcastLayout{typeof(-)} ,BroadcastLayout{typeof(+)}}) = copy(Mul{BroadcastLayout{typeof(-)} ,UnknownLayout}(M.A, M.B))
 simplify(M::Mul{BroadcastLayout{typeof(+)},BroadcastLayout{typeof(-)}}) = copy(Mul{BroadcastLayout{typeof(+)},UnknownLayout}(M.A, M.B)) # TODO: remove, here for back-compat with QuasiArrays.jl
 simplify(M::Mul{BroadcastLayout{typeof(-)} ,BroadcastLayout{typeof(+)}}) = copy(Mul{BroadcastLayout{typeof(-)} ,UnknownLayout}(M.A, M.B)) # TODO: remove, here for back-compat with QuasiArrays.jl
+
+# Resolve ambiguities between multiplying by a sum and other layouts' rules for lazy arrays
+for op in (:+, :-)
+    @eval begin
+        # apply Q to the sum, as for other arrays: Q is not an AbstractMatrix so is not distributed
+        copy(M::Mul{<:AbstractQLayout,BroadcastLayout{typeof($op)}}) = copy(mulreduce(M))
+        copy(M::Mul{BroadcastLayout{typeof($op)},<:AbstractQLayout}) = copy(mulreduce(M))
+
+        # solve once rather than once per term
+        simplifiable(::Mul{<:AbstractInvLayout,BroadcastLayout{typeof($op)}}) = Val(true)
+        copy(M::Mul{<:AbstractInvLayout,BroadcastLayout{typeof($op)}}) = ArrayLayouts.ldiv(pinv(M.A), M.B)
+        simplifiable(M::Mul{ApplyLayout{typeof(\)},BroadcastLayout{typeof($op)}}) = simplifiable(Mul{ApplyLayout{typeof(\)},UnknownLayout}(M.A, M.B))
+        copy(M::Mul{ApplyLayout{typeof(\)},BroadcastLayout{typeof($op)}}) = copy(Mul{ApplyLayout{typeof(\)},UnknownLayout}(M.A, M.B))
+
+        # multiples of the identity scale the sum
+        simplifiable(::Mul{<:DiagonalLayout{<:AbstractFillLayout},BroadcastLayout{typeof($op)}}) = Val(true)
+        simplifiable(::Mul{BroadcastLayout{typeof($op)},<:DiagonalLayout{<:AbstractFillLayout}}) = Val(true)
+        copy(M::Mul{<:DiagonalLayout{<:AbstractFillLayout},BroadcastLayout{typeof($op)}}) = copy(mulreduce(M))
+        copy(M::Mul{BroadcastLayout{typeof($op)},<:DiagonalLayout{<:AbstractFillLayout}}) = copy(mulreduce(M))
+
+        # products with zeros are zero
+        simplifiable(::Mul{<:Union{ZerosLayout,DualLayout{ZerosLayout}},BroadcastLayout{typeof($op)}}) = Val(true)
+        simplifiable(::Mul{BroadcastLayout{typeof($op)},<:Union{ZerosLayout,DualLayout{ZerosLayout}}}) = Val(true)
+        copy(M::Mul{DualLayout{ZerosLayout},BroadcastLayout{typeof($op)}}) = copy(Mul{DualLayout{ZerosLayout},UnknownLayout}(M.A, M.B))
+        copy(M::Mul{BroadcastLayout{typeof($op)},ZerosLayout}) = FillArrays.mult_zeros(M.A, M.B)
+        # but a row times a column is a dot product, as for other lazy vectors
+        simplifiable(::Mul{<:DualLayout{ZerosLayout},BroadcastLayout{typeof($op)},<:AbstractMatrix,<:AbstractVector}) = Val(true)
+        copy(M::Mul{DualLayout{ZerosLayout},BroadcastLayout{typeof($op)},<:AbstractMatrix,<:AbstractVector}) = copy(Dot(M))
+    end
+    # pull scalings out of broadcasted products
+    for bop in (:*, :/, :\)
+        @eval begin
+            simplifiable(M::Mul{BroadcastLayout{typeof($bop)},BroadcastLayout{typeof($op)}}) = simplifiable(Mul{BroadcastLayout{typeof($bop)},UnknownLayout}(M.A, M.B))
+            copy(M::Mul{BroadcastLayout{typeof($bop)},BroadcastLayout{typeof($op)}}) = copy(Mul{BroadcastLayout{typeof($bop)},UnknownLayout}(M.A, M.B))
+        end
+    end
+end
