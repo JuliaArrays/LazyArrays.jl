@@ -1053,14 +1053,17 @@ LinearAlgebra.lmul!(β::Number, A::PseudoBandedMatrix) = (lmul!(β, A.data); A)
         @test BandedMatrix(M) == Diagonal(Fill(4,5))
     end
 
-    @testset "sums times lazy banded product" begin
-        M = ApplyArray(*, brand(10,10,1,0), brand(10,10,0,1))
-        @test MemoryLayout(M) isa ApplyBandedLayout{typeof(*)}
-        for op in (+, -)
-            S = BroadcastArray(op, randn(10,10), randn(10,10))
-            @test MemoryLayout(S) isa BroadcastLayout{typeof(op)}
-            @test S * M ≈ Matrix(S) * Matrix(M)
-            @test M * S ≈ Matrix(M) * Matrix(S)
+    @testset "sums times lazy banded" begin
+        for (M, Lay) in ((ApplyArray(*, brand(10,10,1,0), brand(10,10,0,1)), ApplyBandedLayout{typeof(*)}),
+                         (BroadcastArray(*, 2.0, brand(10,10,1,1)), BroadcastBandedLayout{typeof(*)}),
+                         (_BandedMatrix(BroadcastArray(exp, randn(3,10)), 10, 1, 1), BandedColumns{LazyLayout}))
+            @test MemoryLayout(M) isa Lay
+            for op in (+, -)
+                S = BroadcastArray(op, randn(10,10), randn(10,10))
+                @test MemoryLayout(S) isa BroadcastLayout{typeof(op)}
+                @test S * M ≈ Matrix(S) * Matrix(M)
+                @test M * S ≈ Matrix(M) * Matrix(S)
+            end
         end
     end
 end

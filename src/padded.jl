@@ -677,6 +677,9 @@ for op in (:+, :-)
         simplifiable(M::Mul{<:DualLayout{<:PaddedRows},BroadcastLayout{typeof($op)}}) = Val(true)
         copy(M::Mul{BroadcastLayout{typeof($op)},<:Union{PaddedColumns,PaddedLayout}}) =  copy(Mul{BroadcastLayout{typeof($op)},UnknownLayout}(M.A, M.B))
         copy(M::Mul{<:DualLayout{<:PaddedRows},BroadcastLayout{typeof($op)}}) =  copy(Mul{UnknownLayout,BroadcastLayout{typeof($op)}}(M.A, M.B))
+        # a row times a column is a dot product, as for other lazy vectors
+        simplifiable(M::Mul{<:DualLayout{<:PaddedRows},BroadcastLayout{typeof($op)},<:AbstractMatrix,<:AbstractVector}) = Val(true)
+        copy(M::Mul{<:DualLayout{<:PaddedRows},BroadcastLayout{typeof($op)},<:AbstractMatrix,<:AbstractVector}) = copy(Dot(M))
     end
 end
 

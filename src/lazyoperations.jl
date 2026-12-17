@@ -160,6 +160,10 @@ function copy(M::Mul{ApplyLayout{typeof(kron)}})
     algo_type = shuffle_algorithm_type(MT)
     return shuffle_algorithm(algo_type, M.A, M.B, eltype(M))
 end
+# use the shuffle algorithm once rather than once per term (otherwise ambiguous with copy(::Mul{<:LazyLayouts,BroadcastLayout{typeof(+)}}))
+for op in (:+, :-)
+    @eval copy(M::Mul{ApplyLayout{typeof(kron)},BroadcastLayout{typeof($op)}}) = copy(Mul{ApplyLayout{typeof(kron)},UnknownLayout}(M.A, M.B))
+end
 
 
 function shuffle_algorithm(

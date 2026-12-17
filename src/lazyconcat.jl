@@ -716,6 +716,10 @@ end
 ###
 
 copy(M::Mul{ApplyLayout{typeof(vcat)},<:AbstractLazyLayout}) = vcat((arguments(vcat, M.A) .* Ref(M.B))...)
+# multiply each block by the sum rather than distributing over it (otherwise ambiguous with copy(::Mul{<:LazyLayouts,BroadcastLayout{typeof(+)}}))
+for op in (:+, :-)
+    @eval copy(M::Mul{ApplyLayout{typeof(vcat)},BroadcastLayout{typeof($op)}}) = vcat((arguments(vcat, M.A) .* Ref(M.B))...)
+end
 
 _all_prods(a::Tuple{}, ::Tuple) = ()
 _all_prods(a::Tuple, b::Tuple) = tuple((Ref(first(a)) .* b)..., _all_prods(tail(a), b)...)

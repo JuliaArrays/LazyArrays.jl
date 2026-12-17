@@ -1,8 +1,9 @@
 module AddTests
 
 using LazyArrays, Test
-using LinearAlgebra
-import LazyArrays: Add, AddArray, MulAdd, materialize!, MemoryLayout, ApplyLayout, simplifiable, simplify
+using LinearAlgebra, FillArrays
+import ArrayLayouts
+import LazyArrays: Add, AddArray, MulAdd, materialize!, MemoryLayout, ApplyLayout, BroadcastLayout, simplifiable, simplify
 
 @testset "Add/Subtract" begin
     @testset "Add" begin
@@ -342,6 +343,50 @@ import LazyArrays: Add, AddArray, MulAdd, materialize!, MemoryLayout, ApplyLayou
             @test M*C ≈ M*Matrix(C)
             @test simplifiable(*,B,M) == simplifiable(*,C,M) == Val(true)
             @test simplifiable(*,M,B) == simplifiable(*,M,C) == Val(true)
+        end
+
+        @testset "Add * other lazy layouts" begin
+            A = randn(5,5) + 5I
+            for op in (+, -)
+                S = BroadcastArray(op, randn(5,5), randn(5,5))
+                s = BroadcastArray(op, randn(5), randn(5))
+                @test MemoryLayout(S) isa BroadcastLayout{typeof(op)}
+
+                for X in (ApplyArray(inv, A), ApplyArray(\, A, randn(5,5)), Diagonal(Fill(2.0,5)), Eye(5),
+                          Vcat(randn(2,5), randn(3,5)), BroadcastArray(*, randn(5), randn(5,5)),
+                          BroadcastArray(*, randn(5,5), 2.0), BroadcastArray(*, randn(5,5), randn(5,5)),
+                          BroadcastArray(/, randn(5,5), 2.0), BroadcastArray(\, 2.0, randn(5,5)))
+                    @test X*S ≈ Matrix(X)*Matrix(S)
+                    @test X*s ≈ Matrix(X)*Vector(s)
+                end
+                @test simplifiable(*, ApplyArray(inv, A), S) == Val(true)
+                @test simplifiable(*, ApplyArray(\, A, randn(5,5)), S) == Val(true)
+                @test simplifiable(*, Diagonal(Fill(2.0,5)), S) == simplifiable(*, S, Diagonal(Fill(2.0,5))) == Val(true)
+                @test simplifiable(*, BroadcastArray(*, randn(5), randn(5,5)), S) == Val(true)
+                @test simplifiable(*, BroadcastArray(*, randn(5,5), randn(5,5)), S) == Val(false)
+
+                @test S*Diagonal(Fill(2.0,5)) ≈ 2Matrix(S)
+                @test S*Eye(5) ≈ Matrix(S)
+
+                Q = qr(randn(5,5)).Q
+                @test Q*S ≈ Q*Matrix(S)
+                @test S*Q ≈ Matrix(S)*Q
+                @test Q*s ≈ Q*Vector(s)
+
+                @test ArrayLayouts.mul(S, Zeros(5,5)) ≡ Zeros(5,5)
+                @test ArrayLayouts.mul(S, Zeros(5)) ≡ Zeros(5)
+                @test ArrayLayouts.mul(Zeros(5)', S) == zeros(1,5)
+                @test Zeros(5)'*s == 0
+                @test simplifiable(*, S, Zeros(5,5)) == simplifiable(*, Zeros(5)', S) == simplifiable(*, Zeros(5)', s) == Val(true)
+
+                K = ApplyArray(kron, randn(2,2), randn(3,3))
+                S6 = BroadcastArray(op, randn(6,6), randn(6,6))
+                @test K*S6 ≈ Matrix(K)*Matrix(S6)
+
+                x = Vcat(randn(2), Zeros(3))
+                @test x'*s ≈ dot(Vector(x), Vector(s))
+                @test simplifiable(*, x', s) == Val(true)
+            end
         end
     end
 end # testset
